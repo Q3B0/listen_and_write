@@ -1,8 +1,6 @@
-val isCi = System.getenv("CI") == "true"
-
 pluginManagement {
     repositories {
-        if (!isCi) {
+        if (System.getenv("CI") != "true") {
             maven { url = uri("https://maven.aliyun.com/repository/google") }
             maven { url = uri("https://maven.aliyun.com/repository/public") }
             maven { url = uri("https://maven.aliyun.com/repository/gradle-plugin") }
@@ -21,7 +19,7 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        if (!isCi) {
+        if (System.getenv("CI") != "true") {
             maven { url = uri("https://maven.aliyun.com/repository/google") }
             maven { url = uri("https://maven.aliyun.com/repository/public") }
         }
