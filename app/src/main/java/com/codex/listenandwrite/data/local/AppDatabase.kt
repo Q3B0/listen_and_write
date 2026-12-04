@@ -19,6 +19,7 @@ import com.codex.listenandwrite.data.entity.UnitEntity
 import com.codex.listenandwrite.data.entity.WordBookEntity
 import com.codex.listenandwrite.data.entity.WordBookItemEntity
 import com.codex.listenandwrite.data.entity.WordEntity
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -46,6 +47,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun dictationDao(): DictationDao
     abstract fun mistakeDao(): MistakeDao
 
+    private val prepopulateDeferred = CompletableDeferred<Unit>()
+
     companion object {
         @Volatile
         private var INSTANCE: AppDatabase? = null
@@ -62,19 +65,19 @@ abstract class AppDatabase : RoomDatabase() {
                 AppDatabase::class.java,
                 "listen_and_write.db"
             ).fallbackToDestructiveMigration()
-            .addCallback(object : Callback() {
-                override fun onCreate(db: SupportSQLiteDatabase) {
-                    super.onCreate(db)
-                    // Prepopulate database with complete PEP textbooks and sample data
-                    scope.launch {
-                        getInstance(context, scope).prepopulate(context)
-                    }
-                }
-            }).build()
+                .build()
         }
     }
 
     suspend fun prepopulate(context: Context) {
-        TextbookImporter.importFromAssets(context, this)
+        try {
+            TextbookImporter.importFromAssets(context, this)
+        } finally {
+            prepopulateDeferred.complete(Unit)
+        }
+    }
+
+    suspend fun awaitPrepopulate() {
+        prepopulateDeferred.await()
     }
 }

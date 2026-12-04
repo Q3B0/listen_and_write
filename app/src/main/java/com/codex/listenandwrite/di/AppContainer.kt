@@ -30,7 +30,8 @@ class AppContainer(val context: Context) {
             textbookDao = database.textbookDao(),
             unitDao = database.unitDao(),
             wordDao = database.wordDao(),
-            wordBookDao = database.wordBookDao()
+            wordBookDao = database.wordBookDao(),
+            awaitReady = { database.awaitPrepopulate() }
         )
     }
 

@@ -136,6 +136,7 @@ fun DictationSettingsScreen(
                 ) {
                     PrimaryButton(
                         text = "开始听写",
+                        enabled = config.totalAvailableWords > 0 && config.wordCount > 0,
                         onClick = { onStartDictationClick(config) }
                     )
                 }

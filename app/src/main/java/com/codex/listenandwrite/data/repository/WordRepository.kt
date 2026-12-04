@@ -18,17 +18,20 @@ class WordRepository(
     private val textbookDao: TextbookDao,
     private val unitDao: UnitDao,
     private val wordDao: WordDao,
-    private val wordBookDao: WordBookDao
+    private val wordBookDao: WordBookDao,
+    private val awaitReady: suspend () -> Unit = {}
 ) {
     fun getAllTextbooks(): Flow<List<TextbookEntity>> = textbookDao.getAllTextbooks()
 
     fun getSelectedTextbook(): Flow<TextbookEntity?> = textbookDao.getSelectedTextbook()
 
     suspend fun setSelectedTextbook(id: String) {
+        awaitReady()
         textbookDao.setSelectedTextbook(id)
     }
 
     suspend fun getTextbookById(id: String): TextbookEntity? {
+        awaitReady()
         val actualId = if (id == "pep_3_2" || id == "pep-primary-g3-s2") "flyabc_3a" else id
         return textbookDao.getTextbookById(actualId)
     }
@@ -39,12 +42,16 @@ class WordRepository(
     }
 
     suspend fun getUnitsListForTextbook(textbookId: String): List<UnitEntity> {
+        awaitReady()
         val actualId = if (textbookId == "pep_3_2" || textbookId == "pep-primary-g3-s2") "flyabc_3a" else textbookId
         return unitDao.getUnitsListForTextbook(actualId)
     }
 
-    suspend fun getWordsForUnits(unitIds: List<String>): List<WordEntity> =
-        wordDao.getWordsForUnits(unitIds)
+    suspend fun getWordsForUnits(unitIds: List<String>): List<WordEntity> {
+        awaitReady()
+        if (unitIds.isEmpty()) return emptyList()
+        return wordDao.getWordsForUnits(unitIds)
+    }
 
     fun getAllWordBooks(): Flow<List<WordBookEntity>> = wordBookDao.getAllWordBooks()
 
