@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import com.codex.listenandwrite.data.entity.DictationItemEntity
 import com.codex.listenandwrite.data.entity.DictationSessionEntity
 import kotlinx.coroutines.flow.Flow
@@ -14,8 +15,24 @@ interface DictationDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSession(session: DictationSessionEntity): Long
 
+    @Update
+    suspend fun updateSession(session: DictationSessionEntity)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertItems(items: List<DictationItemEntity>)
+
+    @Query("DELETE FROM dictation_items WHERE sessionId = :sessionId")
+    suspend fun deleteItemsForSession(sessionId: Long)
+
+    @Transaction
+    suspend fun updateSessionAndItems(
+        session: DictationSessionEntity,
+        items: List<DictationItemEntity>
+    ) {
+        updateSession(session)
+        deleteItemsForSession(session.id)
+        insertItems(items)
+    }
 
     @Query("SELECT * FROM dictation_sessions ORDER BY timestamp DESC")
     fun getAllSessions(): Flow<List<DictationSessionEntity>>

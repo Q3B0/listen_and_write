@@ -277,16 +277,27 @@ fun DictationSettingsScreen(
                     )
 
                     // 语速 Stepper
-                    val speedLabel = when (config.speechRate) {
-                        0.8f -> "慢速"
-                        1.2f -> "快速"
+                    val speedSteps = listOf(0.8f, 1.0f, 1.2f)
+                    val currentSpeedIndex = speedSteps.indexOfFirst { kotlin.math.abs(it - config.speechRate) < 0.05f }
+                        .takeIf { it >= 0 } ?: 1
+                    val speedLabel = when (currentSpeedIndex) {
+                        0 -> "慢速"
+                        2 -> "快速"
                         else -> "正常"
                     }
                     SettingStepperRow(
                         label = "语速",
                         valueText = speedLabel,
-                        onMinus = { viewModel.setSpeechRate(0.8f) },
-                        onPlus = { viewModel.setSpeechRate(1.2f) }
+                        onMinus = {
+                            if (currentSpeedIndex > 0) {
+                                viewModel.setSpeechRate(speedSteps[currentSpeedIndex - 1])
+                            }
+                        },
+                        onPlus = {
+                            if (currentSpeedIndex < speedSteps.lastIndex) {
+                                viewModel.setSpeechRate(speedSteps[currentSpeedIndex + 1])
+                            }
+                        }
                     )
 
                     // 发音类型 Segmented Button

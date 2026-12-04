@@ -61,6 +61,10 @@ import com.codex.listenandwrite.data.repository.WordRepository
 import com.codex.listenandwrite.domain.model.SpeechAccent
 import com.codex.listenandwrite.domain.model.VoiceSource
 import com.codex.listenandwrite.tts.TtsManager
+import com.codex.listenandwrite.ui.components.UpdateDialog
+import com.codex.listenandwrite.update.UpdateCheckResult
+import com.codex.listenandwrite.update.UpdateInfo
+import com.codex.listenandwrite.update.UpdateManager
 import kotlinx.coroutines.flow.first
 import com.codex.listenandwrite.ui.components.AppBottomNav
 import com.codex.listenandwrite.ui.components.AppTopBar
@@ -84,6 +88,7 @@ fun MineScreen(
     ttsManager: TtsManager,
     preferencesManager: PreferencesManager,
     wordRepository: WordRepository,
+    updateManager: UpdateManager,
     currentTab: BottomNavTab = BottomNavTab.MINE,
     onTabSelected: (BottomNavTab) -> Unit,
     onBackClick: () -> Unit
@@ -100,6 +105,17 @@ fun MineScreen(
     var isDownloading by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableFloatStateOf(0f) }
     var downloadStatusText by remember { mutableStateOf("") }
+
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var pendingUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
+
+    pendingUpdate?.let { info ->
+        UpdateDialog(
+            updateInfo = info,
+            updateManager = updateManager,
+            onDismiss = { pendingUpdate = null }
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -566,8 +582,43 @@ fun MineScreen(
                     SettingItemRow(
                         icon = Icons.Filled.Info,
                         title = "软件版本",
-                        desc = "听写小助手 V2.0.0 (高清真人语音 + 小学教材全覆盖版)"
+                        desc = "听写小助手 v${updateManager.getCurrentVersionName()} (支持自动检查更新)"
                     )
+
+                    OutlinedButton(
+                        onClick = {
+                            if (!isCheckingUpdate) {
+                                isCheckingUpdate = true
+                                scope.launch {
+                                    when (val res = updateManager.checkForUpdate()) {
+                                        is UpdateCheckResult.UpdateAvailable -> {
+                                            pendingUpdate = res.info
+                                        }
+                                        is UpdateCheckResult.UpToDate -> {
+                                            Toast.makeText(
+                                                context,
+                                                "当前已是最新版本 (v${res.currentVersion})",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                        is UpdateCheckResult.Error -> {
+                                            Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                    isCheckingUpdate = false
+                                }
+                            }
+                        },
+                        enabled = !isCheckingUpdate,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (isCheckingUpdate) "正在检查更新..." else "检查更新",
+                            fontSize = 13.sp,
+                            color = PrimaryBlue
+                        )
+                    }
                 }
             }
 

@@ -34,4 +34,12 @@ class DictationRepository(
         dictationDao.insertItems(itemsWithSessionId)
         return sessionId
     }
+
+    suspend fun updateSession(
+        session: DictationSessionEntity,
+        items: List<DictationItemEntity>
+    ) {
+        val itemsWithSessionId = items.map { it.copy(sessionId = session.id) }
+        dictationDao.updateSessionAndItems(session, itemsWithSessionId)
+    }
 }

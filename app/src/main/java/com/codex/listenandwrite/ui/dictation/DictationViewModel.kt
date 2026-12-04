@@ -58,6 +58,8 @@ class DictationViewModel(
     private var timerJob: Job? = null
     private var playbackJob: Job? = null
     private var isSessionCompleted = false
+    private var savedSession: DictationSessionEntity? = null
+    private val recordedMistakeWords = mutableSetOf<String>()
 
     init {
         initializeSession()
@@ -66,23 +68,35 @@ class DictationViewModel(
     private fun initializeSession() {
         _dictationState.value = DictationState.PREPARING
         viewModelScope.launch {
-            val entities = wordRepository.getWordsForUnits(config.selectedUnitIds)
-            val pool = if (config.isRandom) entities.shuffled() else entities
-            val selected = pool.take(config.wordCount)
+            val wordItems = if (config.customWords.isNotEmpty()) {
+                val pool = if (config.isRandom) config.customWords.shuffled() else config.customWords
+                pool.take(config.wordCount).map {
+                    it.copy(userInput = "", isCorrect = null, isRevealed = false)
+                }
+            } else {
+                val entities = wordRepository.getWordsForUnits(config.selectedUnitIds)
+                val pool = if (config.isRandom) entities.shuffled() else entities
+                val selected = pool.take(config.wordCount)
 
-            val wordItems = selected.mapIndexed { idx, entity ->
-                DictationWordItem(
-                    id = entity.id,
-                    word = entity.word,
-                    phonetic = entity.phonetic,
-                    translation = entity.translation,
-                    unitTitle = ""
-                )
+                selected.map { entity ->
+                    DictationWordItem(
+                        id = entity.id,
+                        word = entity.word,
+                        phonetic = entity.phonetic,
+                        translation = entity.translation,
+                        unitTitle = ""
+                    )
+                }
             }
 
             _words.value = wordItems
             _currentIndex.value = 0
             _elapsedSeconds.value = 0
+
+            if (wordItems.isEmpty()) {
+                _dictationState.value = DictationState.COMPLETED
+                return@launch
+            }
 
             startTimer()
             playCurrentWord()
@@ -192,11 +206,16 @@ class DictationViewModel(
         val input = _inputAnswer.value.trim()
         val isCorrect = item.checkAnswer(input)
 
-        item.userInput = input
-        item.isCorrect = isCorrect
-        item.isRevealed = true
+        val updatedItem = item.copy(
+            userInput = input,
+            isCorrect = isCorrect,
+            isRevealed = true
+        )
+        _words.value = currentList.mapIndexed { idx, existing ->
+            if (idx == index) updatedItem else existing
+        }
 
-        if (!isCorrect) {
+        if (!isCorrect && recordedMistakeWords.add(item.word)) {
             viewModelScope.launch {
                 mistakeRepository.recordMistake(
                     word = item.word,
@@ -254,26 +273,78 @@ class DictationViewModel(
     }
 
     fun replayCurrentWord() {
-        playCurrentWord()
+        val state = _dictationState.value
+        if (state == DictationState.FEEDBACK || state == DictationState.COMPLETED) {
+            speakCurrentWordOnce()
+        } else {
+            playCurrentWord()
+        }
+    }
+
+    private fun speakCurrentWordOnce() {
+        val currentList = _words.value
+        val index = _currentIndex.value
+        if (index !in currentList.indices) return
+
+        val item = currentList[index]
+        val rate = if (_isSlowSpeed.value) 0.7f else config.speechRate
+        ttsManager.setSpeechRate(rate)
+        ttsManager.setAccent(config.speechAccent)
+        ttsManager.voiceSource = config.voiceSource
+        ttsManager.speak(
+            text = item.word,
+            utteranceId = "replay_${item.id}_${System.currentTimeMillis()}"
+        )
     }
 
     fun setPaperWordEvaluation(index: Int, isCorrect: Boolean) {
         val list = _words.value
-        if (index in list.indices) {
-            list[index].isCorrect = isCorrect
-            list[index].isRevealed = true
-            _words.value = ArrayList(list)
+        if (index !in list.indices) return
 
-            if (!isCorrect) {
-                viewModelScope.launch {
-                    val item = list[index]
-                    mistakeRepository.recordMistake(
+        val currentItem = list[index]
+        if (currentItem.isCorrect == isCorrect) return
+
+        val updatedList = list.mapIndexed { idx, item ->
+            if (idx == index) item.copy(isCorrect = isCorrect, isRevealed = true) else item
+        }
+        _words.value = updatedList
+
+        viewModelScope.launch {
+            if (!isCorrect && recordedMistakeWords.add(currentItem.word)) {
+                mistakeRepository.recordMistake(
+                    word = currentItem.word,
+                    phonetic = currentItem.phonetic,
+                    translation = currentItem.translation,
+                    unitTitle = currentItem.unitTitle
+                )
+            }
+
+            // Persist updated paper-mode evaluation into the saved session
+            savedSession?.let { existingSession ->
+                val correctCount = updatedList.count { it.isCorrect == true }
+                val wrongCount = updatedList.count { it.isCorrect == false }
+                val total = updatedList.size
+                val accuracy = if (total > 0) correctCount.toFloat() / total.toFloat() else 0f
+
+                val updatedSession = existingSession.copy(
+                    correctCount = correctCount,
+                    wrongCount = wrongCount,
+                    accuracy = accuracy
+                )
+                savedSession = updatedSession
+
+                val updatedItems = updatedList.mapIndexed { idx, item ->
+                    DictationItemEntity(
+                        sessionId = updatedSession.id,
                         word = item.word,
                         phonetic = item.phonetic,
                         translation = item.translation,
-                        unitTitle = item.unitTitle
+                        userInput = item.userInput,
+                        isCorrect = item.isCorrect ?: false,
+                        orderIndex = idx
                     )
                 }
+                dictationRepository.updateSession(updatedSession, updatedItems)
             }
         }
     }
@@ -317,8 +388,16 @@ class DictationViewModel(
                 )
             }
 
-            dictationRepository.saveSession(session, items)
+            val sessionId = dictationRepository.saveSession(session, items)
+            savedSession = session.copy(id = sessionId)
         }
+    }
+
+    fun stopSession() {
+        isSessionCompleted = true
+        timerJob?.cancel()
+        playbackJob?.cancel()
+        ttsManager.stop()
     }
 
     fun requestExit() {
@@ -331,9 +410,7 @@ class DictationViewModel(
 
     override fun onCleared() {
         super.onCleared()
-        timerJob?.cancel()
-        playbackJob?.cancel()
-        ttsManager.stop()
+        stopSession()
     }
 
     class Factory(

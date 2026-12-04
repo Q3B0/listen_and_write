@@ -1,5 +1,6 @@
 package com.codex.listenandwrite.ui.dictation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codex.listenandwrite.ui.components.AppTopBar
+import com.codex.listenandwrite.ui.components.ConfirmationDialog
 import com.codex.listenandwrite.ui.components.PrimaryButton
 import com.codex.listenandwrite.ui.components.SecondaryButton
 import com.codex.listenandwrite.ui.theme.BodyText
@@ -57,11 +59,30 @@ fun WrongAnswerScreen(
     val words by viewModel.words.collectAsState()
     val currentIndex by viewModel.currentIndex.collectAsState()
     val inputAnswer by viewModel.inputAnswer.collectAsState()
+    val showExitDialog by viewModel.showExitDialog.collectAsState()
 
     val totalWords = words.size
     val currentDisplayIndex = if (totalWords > 0) currentIndex + 1 else 0
     val progress = if (totalWords > 0) (currentIndex + 1).toFloat() / totalWords.toFloat() else 0f
     val currentWordItem = words.getOrNull(currentIndex)
+
+    BackHandler {
+        viewModel.requestExit()
+    }
+
+    if (showExitDialog) {
+        ConfirmationDialog(
+            title = "退出听写",
+            message = "确定要退出本次听写吗？当前听写进度将会中断。",
+            confirmText = "退出",
+            dismissText = "继续听写",
+            onConfirm = {
+                viewModel.dismissExitDialog()
+                onBackConfirmed()
+            },
+            onDismiss = { viewModel.dismissExitDialog() }
+        )
+    }
 
     Scaffold(
         topBar = {

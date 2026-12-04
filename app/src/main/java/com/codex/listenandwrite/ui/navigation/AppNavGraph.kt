@@ -1,6 +1,7 @@
 package com.codex.listenandwrite.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +18,7 @@ import com.codex.listenandwrite.di.AppContainer
 import com.codex.listenandwrite.domain.model.DictationConfig
 import com.codex.listenandwrite.domain.model.DictationMode
 import com.codex.listenandwrite.domain.model.DictationState
+import com.codex.listenandwrite.domain.model.DictationWordItem
 import com.codex.listenandwrite.ui.components.BottomNavTab
 import com.codex.listenandwrite.ui.dictation.CorrectAnswerScreen
 import com.codex.listenandwrite.ui.dictation.DictationInputScreen
@@ -138,6 +140,7 @@ fun AppNavGraph(
                 onBackClick = { navController.popBackStack() },
                 onChangeRangeClick = { navController.popBackStack() },
                 onStartDictationClick = { config ->
+                    activeDictationViewModel?.stopSession()
                     activeDictationConfig = config
                     val dictationVm = DictationViewModel(
                         wordRepository = container.wordRepository,
@@ -158,6 +161,12 @@ fun AppNavGraph(
             val config = activeDictationConfig
 
             if (dictationVm != null && config != null) {
+                DisposableEffect(dictationVm) {
+                    onDispose {
+                        dictationVm.stopSession()
+                    }
+                }
+
                 val state by dictationVm.dictationState.collectAsState()
 
                 when {
@@ -167,11 +176,13 @@ fun AppNavGraph(
                             viewModel = dictationVm,
                             mode = config.mode,
                             onViewMistakesClick = {
+                                dictationVm.stopSession()
                                 navController.navigate(Screen.MistakeBook.route) {
                                     popUpTo(Screen.Home.route)
                                 }
                             },
                             onRetryClick = {
+                                dictationVm.stopSession()
                                 val retryVm = DictationViewModel(
                                     wordRepository = container.wordRepository,
                                     dictationRepository = container.dictationRepository,
@@ -182,6 +193,7 @@ fun AppNavGraph(
                                 activeDictationViewModel = retryVm
                             },
                             onHomeClick = {
+                                dictationVm.stopSession()
                                 navController.navigate(Screen.Home.route) {
                                     popUpTo(Screen.Home.route) { inclusive = true }
                                 }
@@ -192,7 +204,10 @@ fun AppNavGraph(
                         // Screen 5: 纸笔听写 DictationPaperScreen
                         DictationPaperScreen(
                             viewModel = dictationVm,
-                            onBackConfirmed = { navController.popBackStack() },
+                            onBackConfirmed = {
+                                dictationVm.stopSession()
+                                navController.popBackStack()
+                            },
                             onFinish = { /* Handled via COMPLETED state */ }
                         )
                     }
@@ -208,13 +223,19 @@ fun AppNavGraph(
                                     // Screen 7: 正确反馈 CorrectAnswerScreen
                                     CorrectAnswerScreen(
                                         viewModel = dictationVm,
-                                        onBackConfirmed = { navController.popBackStack() }
+                                        onBackConfirmed = {
+                                            dictationVm.stopSession()
+                                            navController.popBackStack()
+                                        }
                                     )
                                 } else {
                                     // Screen 8: 错误反馈 WrongAnswerScreen
                                     WrongAnswerScreen(
                                         viewModel = dictationVm,
-                                        onBackConfirmed = { navController.popBackStack() }
+                                        onBackConfirmed = {
+                                            dictationVm.stopSession()
+                                            navController.popBackStack()
+                                        }
                                     )
                                 }
                             }
@@ -222,7 +243,10 @@ fun AppNavGraph(
                                 // Screen 6: 屏幕拼写 DictationInputScreen
                                 DictationInputScreen(
                                     viewModel = dictationVm,
-                                    onBackConfirmed = { navController.popBackStack() }
+                                    onBackConfirmed = {
+                                        dictationVm.stopSession()
+                                        navController.popBackStack()
+                                    }
                                 )
                             }
                         }
@@ -249,23 +273,34 @@ fun AppNavGraph(
                 viewModel = vm,
                 onBackClick = { navController.popBackStack() },
                 onSpecialDictationClick = {
-                    // Start special dictation using mistakes
-                    val mistakeConfig = DictationConfig(
-                        textbookTitle = "错词本专项",
-                        unitRangeLabel = "全部易错词",
-                        selectedUnitIds = listOf("u32_1", "u32_2", "u32_3", "u32_5"),
-                        wordCount = 10,
-                        mode = DictationMode.INPUT
-                    )
-                    activeDictationConfig = mistakeConfig
-                    activeDictationViewModel = DictationViewModel(
-                        wordRepository = container.wordRepository,
-                        dictationRepository = container.dictationRepository,
-                        mistakeRepository = container.mistakeRepository,
-                        ttsManager = container.ttsManager,
-                        config = mistakeConfig
-                    )
-                    navController.navigate(Screen.DictationSession.route)
+                    val mistakeWords = vm.mistakes.value.map { record ->
+                        DictationWordItem(
+                            id = "mistake_${record.id}",
+                            word = record.word,
+                            phonetic = record.phonetic,
+                            translation = record.translation,
+                            unitTitle = record.unitTitle
+                        )
+                    }
+                    if (mistakeWords.isNotEmpty()) {
+                        activeDictationViewModel?.stopSession()
+                        val mistakeConfig = DictationConfig(
+                            textbookTitle = "错词本专项",
+                            unitRangeLabel = "共 ${mistakeWords.size} 个易错词",
+                            wordCount = mistakeWords.size,
+                            mode = DictationMode.INPUT,
+                            customWords = mistakeWords
+                        )
+                        activeDictationConfig = mistakeConfig
+                        activeDictationViewModel = DictationViewModel(
+                            wordRepository = container.wordRepository,
+                            dictationRepository = container.dictationRepository,
+                            mistakeRepository = container.mistakeRepository,
+                            ttsManager = container.ttsManager,
+                            config = mistakeConfig
+                        )
+                        navController.navigate(Screen.DictationSession.route)
+                    }
                 },
                 currentTab = BottomNavTab.MISTAKES,
                 onTabSelected = { tab ->
@@ -305,6 +340,7 @@ fun AppNavGraph(
                 ttsManager = container.ttsManager,
                 preferencesManager = container.preferencesManager,
                 wordRepository = container.wordRepository,
+                updateManager = container.updateManager,
                 currentTab = BottomNavTab.MINE,
                 onTabSelected = { tab ->
                     when (tab) {

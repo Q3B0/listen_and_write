@@ -41,7 +41,8 @@ data class DictationConfig(
     val speechAccent: SpeechAccent = SpeechAccent.US,
     val readChinese: Boolean = false,
     val voiceSource: VoiceSource = VoiceSource.REAL_HUMAN,
-    val mode: DictationMode = DictationMode.PAPER
+    val mode: DictationMode = DictationMode.PAPER,
+    val customWords: List<DictationWordItem> = emptyList()
 )
 
 data class DictationWordItem(
@@ -50,9 +51,9 @@ data class DictationWordItem(
     val phonetic: String,
     val translation: String,
     val unitTitle: String = "",
-    var userInput: String = "",
-    var isCorrect: Boolean? = null,
-    var isRevealed: Boolean = false
+    val userInput: String = "",
+    val isCorrect: Boolean? = null,
+    val isRevealed: Boolean = false
 ) {
     /**
      * Normalize spelling for comparison:

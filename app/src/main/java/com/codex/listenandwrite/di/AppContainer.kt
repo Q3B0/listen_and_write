@@ -7,6 +7,7 @@ import com.codex.listenandwrite.data.repository.DictationRepository
 import com.codex.listenandwrite.data.repository.MistakeRepository
 import com.codex.listenandwrite.data.repository.WordRepository
 import com.codex.listenandwrite.tts.TtsManager
+import com.codex.listenandwrite.update.UpdateManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -49,5 +50,9 @@ class AppContainer(val context: Context) {
         TtsManager.getInstance().apply {
             initialize(context)
         }
+    }
+
+    val updateManager: UpdateManager by lazy {
+        UpdateManager(context)
     }
 }

@@ -12,3 +12,6 @@ local.properties
 .kotlin
 flyabc_*.js
 flyabc_*.html
+*.jks
+*.keystore
+keystore.properties
